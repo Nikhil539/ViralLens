@@ -24,7 +24,8 @@ services:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: postgresql://virallens:virallens@postgres:5432/virallens
-      FRONTEND_ORIGIN: http://localhost:3000
+      FRONTEND_ORIGIN: http://localhost:3001
+      JWT_SECRET: udtze0GJkHTH/DjRJ/pYjq48abydcVuwNnRkH1VVcZk=
     depends_on:
       postgres:
         condition: service_healthy

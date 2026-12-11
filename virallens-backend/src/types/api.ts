@@ -12,6 +12,19 @@ export type SignupRequest = {
 export type SignupResponse = {
   data: {
     user: PublicUser;
+    token: string;
+  };
+};
+
+export type LoginRequest = {
+  email: string;
+  password: string;
+};
+
+export type LoginResponse = {
+  data: {
+    user: PublicUser;
+    token: string;
   };
 };
 

@@ -3,6 +3,7 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library.js
 import { ZodError } from "zod";
 import { AppError } from "./AppError.js";
 import { env } from "../config/env.js";
+import { logger } from "../lib/logger.js";
 
 type ErrorBody = {
   error: {
@@ -14,10 +15,17 @@ type ErrorBody = {
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
+  logger.error('ErrorHandler', `Error occurred`, {
+    error: err instanceof Error ? err.message : String(err),
+    path: req.path,
+    method: req.method,
+    stack: err instanceof Error ? err.stack : undefined,
+  });
+
   if (err instanceof AppError) {
     const body: ErrorBody = {
       error: { code: err.code, message: err.message },
