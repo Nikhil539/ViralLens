@@ -56,9 +56,9 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
             d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
           />
         </svg>
-        <h3 className="mt-2 text-sm font-medium text-gray-900">No documents</h3>
+        <h3 className="mt-2 text-sm font-medium text-gray-900">No documents yet</h3>
         <p className="mt-1 text-sm text-gray-500">
-          Get started by uploading your first document.
+          Upload a PDF or DOCX file to start chatting with your documents
         </p>
       </div>
     );
@@ -74,13 +74,16 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                 Name
               </th>
               <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Version
-              </th>
-              <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 Status
               </th>
               <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 Pages
+              </th>
+              <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                Chunks
+              </th>
+              <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                Uploaded
               </th>
               <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 Actions
@@ -109,13 +112,31 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                   </div>
                 </td>
                 <td className="py-4 px-4">
-                  <span className="text-sm text-gray-600">{document.version}</span>
-                </td>
-                <td className="py-4 px-4">
                   <DocumentStatus status={document.status} />
                 </td>
                 <td className="py-4 px-4">
-                  <span className="text-sm text-gray-600">{document.pages}</span>
+                  <span className="text-sm text-gray-600">{document.totalPages ?? '-'}</span>
+                </td>
+                <td className="py-4 px-4">
+                  <div className="flex items-center space-x-2">
+                    <span className="text-sm text-gray-600">{document.totalChunks}</span>
+                    {document.embeddingStats && (
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded ${
+                          document.embeddingStats.allChunksHaveEmbeddings
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-yellow-100 text-yellow-800'
+                        }`}
+                      >
+                        {document.embeddingStats.chunksWithEmbeddings}/{document.embeddingStats.totalChunks} embedded
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="py-4 px-4">
+                  <span className="text-sm text-gray-600">
+                    {new Date(document.createdAt).toLocaleDateString()}
+                  </span>
                 </td>
                 <td className="py-4 px-4 text-right">
                   <button

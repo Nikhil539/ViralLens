@@ -5,16 +5,12 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 
 interface DocumentUploadProps {
-  onUpload: (file: File, replaceExisting?: boolean) => Promise<void>;
+  onUpload: (file: File) => Promise<any>;
 }
 
 interface UploadedFile {
   file: File;
   name: string;
-  pages?: number;
-  tables?: number;
-  isNewerVersion?: boolean;
-  existingVersion?: string;
 }
 
 export function DocumentUpload({ onUpload }: DocumentUploadProps) {
@@ -22,7 +18,7 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<UploadedFile | null>(null);
-  const [replaceExisting, setReplaceExisting] = useState(true);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -53,31 +49,24 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
   };
 
   const processFile = (file: File) => {
-    // Simulate analyzing the file (in real app, this would be done on server)
     const uploadedFile: UploadedFile = {
       file,
       name: file.name,
-      pages: Math.floor(Math.random() * 50) + 10, // Simulated
-      tables: Math.floor(Math.random() * 10) + 1, // Simulated
     };
-
-    // Check if this looks like a newer version of an existing file
-    const baseName = file.name.replace(/_\d+\.|\.pdf$/i, '');
-    if (file.name.includes('_') && file.name.match(/_\d+\./)) {
-      uploadedFile.isNewerVersion = true;
-      uploadedFile.existingVersion = `${baseName}.pdf (v3)`;
-    }
-
     setUploadedFile(uploadedFile);
+    setUploadError(null);
   };
 
   const handleUpload = async () => {
     if (!uploadedFile) return;
-    
+
     setIsUploading(true);
+    setUploadError(null);
     try {
-      await onUpload(uploadedFile.file, replaceExisting);
+      await onUpload(uploadedFile.file);
       handleClose();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -89,7 +78,7 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
   const handleClose = () => {
     setIsOpen(false);
     setUploadedFile(null);
-    setReplaceExisting(true);
+    setUploadError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -124,7 +113,7 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.doc,.docx,.txt"
+              accept=".pdf,.docx"
               onChange={handleFileSelect}
               className="hidden"
               disabled={isUploading}
@@ -150,71 +139,38 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
                 disabled={isUploading}
                 className="font-medium text-primary-700 hover:text-primary-800 focus:outline-none disabled:opacity-50"
               >
-                browse
+                choose files
               </button>
-              {' '}Drop PDF, Word or text files here, or <span className="font-medium text-primary-700">browse</span>
+              {' '}or drag and drop your PDF or DOCX files here
             </p>
           </div>
+
+          {/* Error Message */}
+          {uploadError && (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+              <p className="text-sm text-red-800">{uploadError}</p>
+            </div>
+          )}
 
           {/* Uploaded File */}
           {uploadedFile && (
             <div className="space-y-4">
               <div className="bg-gray-50 rounded-lg p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start space-x-3">
-                    <svg className="h-8 w-8 text-gray-400 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    <div>
-                      <p className="font-medium text-gray-900">{uploadedFile.name}</p>
-                      <p className="text-sm text-green-600">Ready to process</p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {uploadedFile.pages} pages, {uploadedFile.tables} tables
-                      </p>
-                    </div>
+                <div className="flex items-start space-x-3">
+                  <svg className="h-8 w-8 text-gray-400 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <div>
+                    <p className="font-medium text-gray-900">{uploadedFile.name}</p>
+                    <p className="text-sm text-green-600">Ready to upload</p>
                   </div>
                 </div>
               </div>
 
-              {/* Version Detection */}
-              {uploadedFile.isNewerVersion && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                  <p className="text-sm text-amber-800 mb-3">
-                    This looks like a newer version of {uploadedFile.existingVersion}
-                  </p>
-                  <div className="space-y-2">
-                    <label className="flex items-center space-x-3 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="versionAction"
-                        checked={replaceExisting}
-                        onChange={() => setReplaceExisting(true)}
-                        className="h-4 w-4 text-primary-600 focus:ring-primary-500"
-                      />
-                      <span className="text-sm text-gray-700">
-                        Replace {uploadedFile.existingVersion} <span className="text-primary-600 font-medium">(recommended)</span>
-                      </span>
-                    </label>
-                    <label className="flex items-center space-x-3 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="versionAction"
-                        checked={!replaceExisting}
-                        onChange={() => setReplaceExisting(false)}
-                        className="h-4 w-4 text-primary-600 focus:ring-primary-500"
-                      />
-                      <span className="text-sm text-gray-700">
-                        Keep both as separate documents
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
               {/* Processing Info */}
               <div className="text-sm text-gray-500">
                 <p>
-                  Your files will be processed in the background. We'll extract tables, figures, and key information from your documents.
+                  Your document will be processed in the background. We'll extract text, tables, headings, and generate embeddings for semantic search.
                 </p>
               </div>
             </div>
@@ -239,7 +195,7 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
                   Uploading...
                 </>
               ) : (
-                uploadedFile?.isNewerVersion ? 'Upload and replace' : 'Upload'
+                'Upload'
               )}
             </Button>
           </div>

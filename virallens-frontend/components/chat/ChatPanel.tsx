@@ -29,9 +29,10 @@ interface ChatPanelProps {
   onSendMessage: (content: string) => void;
   checkedCount: number;
   onSourceClick: (source: Source) => void;
+  isLoading?: boolean;
 }
 
-export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick }: ChatPanelProps) {
+export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick, isLoading = false }: ChatPanelProps) {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -61,8 +62,11 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
       {/* Header */}
       <div className="p-4 border-b border-gray-200">
         <h1 className="text-lg font-semibold text-gray-900">
-          Ask across {checkedCount} document{checkedCount !== 1 ? 's' : ''}
+          Chat with your documents
         </h1>
+        <p className="text-xs text-gray-500 mt-1">
+          {checkedCount} document{checkedCount !== 1 ? 's' : ''} selected
+        </p>
       </div>
 
       {/* Messages */}
@@ -71,7 +75,7 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
           <div key={message.id} className="space-y-4">
             {message.role === 'user' ? (
               <div className="flex justify-end">
-                <div className="bg-primary-600 text-white px-4 py-3 rounded-2xl rounded-br-sm max-w-2xl">
+                <div className="bg-gray-900 text-white px-4 py-3 rounded-2xl rounded-br-sm max-w-2xl">
                   <p className="text-sm">{message.content}</p>
                 </div>
               </div>
@@ -79,7 +83,7 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
               <div className="space-y-3">
                 <div className="bg-gray-100 px-4 py-3 rounded-2xl rounded-bl-sm max-w-2xl">
                   <p
-                    className="text-sm text-gray-900"
+                    className="text-sm text-gray-900 font-medium"
                     dangerouslySetInnerHTML={{ __html: formatContent(message.content) }}
                   />
                 </div>
@@ -122,13 +126,14 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
         <form onSubmit={handleSubmit} className="flex space-x-3">
           <input
             type="text"
-            placeholder="Ask a question about your documents"
+            placeholder="Ask about your documents..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+            disabled={isLoading}
+            className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:bg-gray-100"
           />
-          <Button type="submit" disabled={!input.trim()}>
-            Ask
+          <Button type="submit" disabled={!input.trim() || isLoading}>
+            {isLoading ? 'Searching...' : 'Ask'}
           </Button>
         </form>
       </div>
