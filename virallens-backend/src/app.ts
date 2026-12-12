@@ -27,9 +27,22 @@ export function createApp() {
     next();
   });
 
+  const allowedOrigins = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    ...env.FRONTEND_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean),
+  ];
+
   app.use(
     cors({
-      origin: ["http://localhost:3000", "http://localhost:3001"],
+      origin: (origin, callback) => {
+        // Allow requests with no origin (curl, server-to-server, same-origin)
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error(`CORS: origin ${origin} not allowed`));
+        }
+      },
       credentials: true,
     }),
   );
