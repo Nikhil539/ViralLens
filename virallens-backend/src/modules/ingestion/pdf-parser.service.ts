@@ -1,14 +1,8 @@
 import { logger } from "../../lib/logger.js";
+import * as pdfjsLib from "pdfjs-dist";
 
-// Use dynamic import to load pdfjs-dist with CommonJS compatibility
-let pdfjs: any;
-
-async function loadPdfjs() {
-  if (!pdfjs) {
-    pdfjs = await import("pdfjs-dist");
-  }
-  return pdfjs;
-}
+// Set the worker for Node.js environment
+pdfjsLib.GlobalWorkerOptions.workerSrc = "";
 
 export interface ParsedPage {
   pageNumber: number;
@@ -55,7 +49,6 @@ export class PDFParser {
     const uint8Array = new Uint8Array(buffer);
     logger.debug('PDFParser', `Converted to Uint8Array`, { uint8ArrayLength: uint8Array.length });
 
-    const pdfjsLib = await loadPdfjs();
     const loadingTask = pdfjsLib.getDocument({
       data: uint8Array,
       useWorkerFetch: false,
