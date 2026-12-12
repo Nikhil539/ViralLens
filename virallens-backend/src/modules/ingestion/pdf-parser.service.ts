@@ -1,5 +1,8 @@
 import { logger } from "../../lib/logger.js";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.js";
+import { createRequire } from "module";
+
+const require = createRequire(import.meta.url);
+const pdfjsLib = require("pdfjs-dist/legacy/build/pdf.js");
 
 export interface ParsedPage {
   pageNumber: number;
