@@ -12,16 +12,12 @@ interface Message {
 
 interface Source {
   id: number;
+  chunkId: string;
   documentName: string;
   version: string;
   page: number;
-  section?: string;
   content: string;
-  type?: 'text' | 'table';
-  tableData?: {
-    headers: string[];
-    rows: string[][];
-  };
+  similarity: number;
 }
 
 interface ChatPanelProps {
@@ -75,8 +71,8 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
           <div key={message.id} className="space-y-4">
             {message.role === 'user' ? (
               <div className="flex justify-end">
-                <div className="bg-gray-900 text-white px-4 py-3 rounded-2xl rounded-br-sm max-w-2xl">
-                  <p className="text-sm">{message.content}</p>
+                <div className="bg-primary-600 text-gray-900 px-4 py-3 rounded-2xl rounded-br-sm max-w-2xl">
+                  <p className="text-sm font-medium">{message.content}</p>
                 </div>
               </div>
             ) : (
@@ -90,28 +86,19 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
 
                 {/* Sources */}
                 {message.sources && message.sources.length > 0 && (
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                      Every claim sourced
+                      {message.sources.length} source{message.sources.length !== 1 ? 's' : ''}
                     </span>
                     {message.sources.map((source) => (
                       <button
-                        key={source.id}
+                        key={source.chunkId}
                         onClick={() => onSourceClick(source)}
                         className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
                       >
-                        {source.documentName} (latest version, {source.version})
+                        {source.documentName} (p.{source.page})
                       </button>
                     ))}
-                  </div>
-                )}
-
-                {/* Not Found with closest passage */}
-                {message.notFound && (
-                  <div className="space-y-2">
-                    <button className="text-sm text-primary-600 hover:text-primary-700 font-medium">
-                      Show closest passage
-                    </button>
                   </div>
                 )}
               </div>

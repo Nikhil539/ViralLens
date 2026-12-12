@@ -136,7 +136,8 @@ export interface RetrievedChunk {
 export interface ChatResponse {
   data: {
     query: string;
-    chunks: RetrievedChunk[];
+    answer: string;
+    sources: RetrievedChunk[];
   };
 }
 
@@ -150,7 +151,19 @@ export async function searchChunks(request: ChatRequest): Promise<ChatResponse> 
 }
 
 // Get documents for chat
-export async function getChatDocuments(): Promise<Document[]> {
+export interface ChatDocument {
+  id: string;
+  name: string;
+  status: string;
+  totalPages: number | null;
+  totalChunks: number;
+  activeVersionId: string | null;
+  versionNumber: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getChatDocuments(): Promise<ChatDocument[]> {
   const response = await apiFetch('/api/chat/documents');
   const result = await response.json();
   return result.data;

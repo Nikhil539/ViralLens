@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { DocumentsPanel } from '@/components/chat/DocumentsPanel';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { SourcePanel } from '@/components/chat/SourcePanel';
-import { getChatDocuments, searchChunks, type RetrievedChunk } from '@/lib/api-client';
+import { getChatDocuments, searchChunks, type RetrievedChunk, type ChatDocument } from '@/lib/api-client';
 import { Header } from '@/components/Header';
 
 interface Document {
@@ -20,21 +20,16 @@ interface Message {
   content: string;
   sources?: Source[];
   notFound?: boolean;
-  closestPassage?: string;
 }
 
 interface Source {
   id: number;
+  chunkId: string;
   documentName: string;
   version: string;
   page: number;
-  section?: string;
   content: string;
-  type?: 'text' | 'table';
-  tableData?: {
-    headers: string[];
-    rows: string[][];
-  };
+  similarity: number;
 }
 
 export default function ChatPage() {
@@ -51,7 +46,7 @@ export default function ChatPage() {
         setDocuments(docs.map(doc => ({
           id: doc.id,
           name: doc.name,
-          version: 'v1',
+          version: `v${doc.versionNumber}`,
           checked: true,
         })));
       } catch (error) {
@@ -87,31 +82,34 @@ export default function ChatPage() {
         topK: 5,
       });
 
-      const chunks = response.data.chunks;
+      const answer = response.data.answer;
+      const chunks = response.data.sources;
 
-      if (chunks.length === 0) {
-        setMessages(prev => [...prev, {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: 'I couldn\'t find any relevant information in your documents.',
-          notFound: true,
-        }]);
-      } else {
-        const sources: Source[] = chunks.map((chunk, index) => ({
-          id: index + 1,
-          documentName: chunk.documentName,
-          version: 'v1',
-          page: chunk.pageNumber || 0,
-          content: chunk.content,
-        }));
+      // Deduplicate sources by document and page
+      const uniqueSources = new Map<string, Source>();
+      chunks.forEach((chunk, index) => {
+        const key = `${chunk.documentId}-${chunk.pageNumber}`;
+        if (!uniqueSources.has(key)) {
+          uniqueSources.set(key, {
+            id: index + 1,
+            chunkId: chunk.chunkId,
+            documentName: chunk.documentName,
+            version: 'latest',
+            page: chunk.pageNumber || 0,
+            content: chunk.content,
+            similarity: chunk.similarity,
+          });
+        }
+      });
 
-        setMessages(prev => [...prev, {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `Found ${chunks.length} relevant passages from your documents.`,
-          sources,
-        }]);
-      }
+      const sources = Array.from(uniqueSources.values());
+
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: answer,
+        sources,
+      }]);
     } catch (error) {
       console.error('Search failed:', error);
       setMessages(prev => [...prev, {
