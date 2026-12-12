@@ -194,6 +194,38 @@ Before deploying:
 - Set `NEXT_PUBLIC_API_URL` to the deployed backend URL
 - Provision PostgreSQL with the `vector` extension
 
+- ## Design Specifications
+ 
+This project includes detailed design specification documents that were used to build the application:
+ 
+- **`prompt.md`** - Base prompts written to generate the design specifications. These prompts were given to Devin (AI coding assistant) to generate comprehensive markdown files for each component.
+ 
+- **`database_prompts.md`** 🏷️ *[Design: Database Layer]* - Complete database design specification including:
+  - Prisma schema with all models (users, documents, versions, chunks)
+  - SQL migration scripts for PostgreSQL with pgvector extension
+  - Database service implementation specifications
+  - Performance optimization recommendations
+ 
+- **`frontend_prompts.md`** 🏷️ *[Design: Frontend Layer]* - Complete frontend design specification including:
+  - Next.js 16 project structure and component architecture
+  - Page-by-page specifications (auth, dashboard, documents, chat)
+  - Component specifications with props and TypeScript types
+  - API client implementation and Tailwind CSS styling
+ 
+- **`backend_prompts.md`** 🏷️ *[Design: Backend Layer]* - Complete backend design specification including:
+  - Express API project structure and module architecture
+  - API endpoint specifications (auth, documents, chat)
+  - Service layer implementations (ingestion, retrieval, LLM)
+  - Middleware specifications and database integration
+ 
+### How These Were Used
+ 
+1. The prompts in `prompt.md` were given to Devin to generate the three design specification markdown files
+2. Each specification file contains complete, detailed documentation that an agent can use to implement the corresponding layer
+3. These documents served as the blueprint for building the entire ViralLens application
+ 
+The 🏷️ tags indicate these files contain the design specifications used to build the application.
+
 ## License
 
 No license has been specified for this repository.
