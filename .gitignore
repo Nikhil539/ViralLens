@@ -1,0 +1,10 @@
+# Environment variables - NEVER commit secrets
+.env
+.env.local
+.env.*.local
+
+# OS artifacts
+nul
+*.log
+.DS_Store
+Thumbs.db

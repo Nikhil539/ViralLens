@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DocumentsPanel } from '@/components/chat/DocumentsPanel';
 import { ChatPanel } from '@/components/chat/ChatPanel';
@@ -33,7 +33,7 @@ interface Source {
   similarity: number;
 }
 
-export default function ChatPage() {
+function ChatPageContent() {
   const searchParams = useSearchParams();
   const documentId = searchParams.get('documentId');
 
@@ -222,5 +222,17 @@ export default function ChatPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-screen flex items-center justify-center bg-white">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
+      </div>
+    }>
+      <ChatPageContent />
+    </Suspense>
   );
 }
