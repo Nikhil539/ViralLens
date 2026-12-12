@@ -7,7 +7,7 @@ import { Header } from '@/components/Header';
 import { FloatingChatButton } from '@/components/FloatingChatButton';
 
 export default function DocumentsPage() {
-  const { documents, loading, error, uploadDocument, deleteDocument } = useDocuments();
+  const { documents, loading, error, uploadDocument, replaceDocument, deleteDocument } = useDocuments();
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -22,7 +22,7 @@ export default function DocumentsPage() {
               Upload and manage your document library
             </p>
           </div>
-          <DocumentUpload onUpload={uploadDocument} />
+          <DocumentUpload onUpload={uploadDocument} onReplace={replaceDocument} />
         </div>
 
         {/* Documents List */}

@@ -7,7 +7,7 @@ import { DeleteDocumentDialog } from './DeleteDocumentDialog';
 
 interface DocumentListProps {
   documents: Document[];
-  onDelete: (documentId: string) => void;
+  onDelete: (documentId: string) => Promise<{ documentName: string; versionsDeleted: number; chunksDeleted: number } | undefined>;
 }
 
 export function DocumentList({ documents, onDelete }: DocumentListProps) {
@@ -15,24 +15,46 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
     isOpen: boolean;
     documentId: string | null;
     documentName: string;
+    deletionDetails?: {
+      versionsDeleted: number;
+      chunksDeleted: number;
+    };
   }>({
     isOpen: false,
     documentId: null,
     documentName: '',
   });
 
-  const handleDeleteClick = (document: Document) => {
+  const handleDeleteClick = async (document: Document) => {
+    // Get accurate deletion details from the document itself
     setDeleteDialog({
       isOpen: true,
       documentId: document.id,
       documentName: document.name,
+      deletionDetails: {
+        versionsDeleted: document.versionNumber,
+        chunksDeleted: document.totalChunks,
+      },
     });
   };
 
   const handleDeleteConfirm = async () => {
     if (deleteDialog.documentId) {
-      await onDelete(deleteDialog.documentId);
-      setDeleteDialog({ isOpen: false, documentId: null, documentName: '' });
+      try {
+        const details = await onDelete(deleteDialog.documentId);
+        if (details) {
+          setDeleteDialog({
+            isOpen: true,
+            documentId: null,
+            documentName: details.documentName,
+            deletionDetails: details,
+          });
+        } else {
+          setDeleteDialog({ isOpen: false, documentId: null, documentName: '' });
+        }
+      } catch (error) {
+        // Keep dialog open to show error
+      }
     }
   };
 
@@ -74,6 +96,9 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                 Name
               </th>
               <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                Version
+              </th>
+              <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 Status
               </th>
               <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
@@ -109,6 +134,16 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                       />
                     </svg>
                     <span className="text-sm font-medium text-gray-900">{document.name}</span>
+                  </div>
+                </td>
+                <td className="py-4 px-4">
+                  <div className="flex items-center space-x-2">
+                    <span className="text-sm text-gray-600">v{document.versionNumber}</span>
+                    {document.activeVersionNumber && document.activeVersionNumber === document.versionNumber && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                        Current
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="py-4 px-4">
@@ -170,6 +205,7 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
         documentName={deleteDialog.documentName}
         onConfirm={handleDeleteConfirm}
         onCancel={handleDeleteCancel}
+        deletionDetails={deleteDialog.deletionDetails}
       />
     </>
   );

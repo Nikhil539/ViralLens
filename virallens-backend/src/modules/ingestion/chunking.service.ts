@@ -11,6 +11,7 @@ export interface Chunk {
     versionId?: string;
     headings: string[];
     tables: any[];
+    pageNumbers: number[];
   };
 }
 
@@ -32,9 +33,15 @@ export class ChunkingService {
     let accumulatedHeadings: string[] = [];
     let accumulatedTables: any[] = [];
     let chunkOrder = 0;
+    // True once real page content has been appended since the last reset;
+    // prevents emitting a chunk that contains only carried-over overlap.
+    let hasContentSinceReset = false;
 
     for (const page of pages) {
       const pageContent = this.prependPageHeader(page);
+      if (pageContent) {
+        hasContentSinceReset = true;
+      }
       accumulatedContent += (accumulatedContent ? "\n\n" : "") + pageContent;
       accumulatedPageNumbers.push(page.pageNumber);
       accumulatedHeadings.push(...page.headings);
@@ -58,6 +65,7 @@ export class ChunkingService {
             )
           );
           accumulatedContent = this.resetAccumulators(accumulatedContent, accumulatedPageNumbers, accumulatedHeadings, accumulatedTables);
+          hasContentSinceReset = false;
         } else {
           // Too large, split at sentence boundaries
           const splitChunks = this.splitByTokens(
@@ -72,13 +80,16 @@ export class ChunkingService {
           );
           chunks.push(...splitChunks);
           chunkOrder += splitChunks.length;
-          accumulatedContent = this.resetAccumulators(accumulatedContent, accumulatedPageNumbers, accumulatedHeadings, accumulatedTables);
+          // splitByTokens already applies overlap internally — don't
+          // seed another tail, it would become a duplicate chunk.
+          accumulatedContent = this.resetAccumulators(accumulatedContent, accumulatedPageNumbers, accumulatedHeadings, accumulatedTables, false);
+          hasContentSinceReset = false;
         }
       }
     }
 
-    // Handle remaining content
-    if (accumulatedContent.trim()) {
+    // Handle remaining content (skip if it's only carried-over overlap)
+    if (accumulatedContent.trim() && hasContentSinceReset) {
       chunks.push(
         this.createChunk(
           accumulatedContent,
@@ -97,17 +108,62 @@ export class ChunkingService {
   }
 
   private prependPageHeader(page: ParsedPage): string {
-    let content = `--- Page ${page.pageNumber} ---\n`;
-    if (page.headings.length > 0) {
-      content += page.headings.join("\n") + "\n\n";
+    let content = "";
+    // Only add page number if there's meaningful content.
+    // Headings are NOT repeated here: they already appear inline in
+    // page.content at their original position, and are also carried in
+    // chunk metadata for the LLM context header.
+    if (page.content.trim().length > 10) {
+      content = `[Page ${page.pageNumber}]\n` + page.content;
     }
-    content += page.content;
     return content;
   }
 
   private estimateTokens(text: string): number {
     // Rough estimate: ~4 characters per token for English text
     return Math.ceil(text.length / 4);
+  }
+
+  /**
+   * Split oversized content into semantic units. Units are lines
+   * (paragraphs/list items/tables rows survive intact); only units
+   * larger than MAX_CHUNK_TOKENS are sentence-split as a fallback.
+   */
+  private toUnits(content: string): string[] {
+    const units: string[] = [];
+    for (const rawLine of content.split("\n")) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      if (this.estimateTokens(line) <= this.MAX_CHUNK_TOKENS) {
+        units.push(line);
+        continue;
+      }
+
+      // Oversized line/paragraph: fall back to sentence boundaries
+      const sentences =
+        line.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [line];
+      for (const s of sentences) {
+        const sentence = (s ?? "").trim();
+        if (sentence) units.push(sentence);
+      }
+    }
+    return units;
+  }
+
+  /** Take trailing whole units whose combined size stays under targetTokens */
+  private tailUnits(units: string[], targetTokens: number): string[] {
+    const overlap: string[] = [];
+    let tokens = 0;
+    for (let i = units.length - 1; i >= 0; i--) {
+      const unit = units[i];
+      if (!unit) continue;
+      const t = this.estimateTokens(unit);
+      if (tokens + t > targetTokens && overlap.length > 0) break;
+      overlap.unshift(unit);
+      tokens += t;
+    }
+    return overlap;
   }
 
   private splitByTokens(
@@ -121,47 +177,20 @@ export class ChunkingService {
     startOrder: number
   ): Chunk[] {
     const chunks: Chunk[] = [];
-    const sentences = (content.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [content]).filter((s): s is string => s != null);
-
-    let currentChunk = "";
-    let currentTokens = 0;
+    const units = this.toUnits(content);
     const overlapTokens = Math.floor(
       (this.MIN_OVERLAP_TOKENS + this.MAX_OVERLAP_TOKENS) / 2
     );
 
-    for (let i = 0; i < sentences.length; i++) {
-      const sentence = sentences[i];
-      if (!sentence) continue;
-      const sentenceTokens = this.estimateTokens(sentence);
+    let currentUnits: string[] = [];
+    let currentTokens = 0;
 
-      if (currentTokens + sentenceTokens > this.MAX_CHUNK_TOKENS && currentChunk) {
-        chunks.push(
-          this.createChunk(
-            currentChunk,
-            documentId,
-            userId,
-            versionId,
-            pageNumbers,
-            headings,
-            tables,
-            startOrder + chunks.length
-          )
-        );
-
-        // Add overlap
-        const overlapChunks = this.getOverlapContent(currentChunk, overlapTokens);
-        currentChunk = overlapChunks + " " + sentence;
-        currentTokens = this.estimateTokens(currentChunk);
-      } else {
-        currentChunk += (currentChunk ? " " : "") + sentence;
-        currentTokens += sentenceTokens;
-      }
-    }
-
-    if (currentChunk.trim()) {
+    const flush = () => {
+      const text = currentUnits.join("\n").trim();
+      if (!text) return;
       chunks.push(
         this.createChunk(
-          currentChunk,
+          text,
           documentId,
           userId,
           versionId,
@@ -171,15 +200,25 @@ export class ChunkingService {
           startOrder + chunks.length
         )
       );
+    };
+
+    for (const unit of units) {
+      const unitTokens = this.estimateTokens(unit);
+
+      if (currentTokens + unitTokens > this.MAX_CHUNK_TOKENS && currentUnits.length > 0) {
+        flush();
+        // Overlap: carry trailing whole units into the next chunk so
+        // lists/items split across the boundary keep context.
+        currentUnits = this.tailUnits(currentUnits, overlapTokens);
+        currentTokens = this.estimateTokens(currentUnits.join("\n"));
+      }
+
+      currentUnits.push(unit);
+      currentTokens += unitTokens;
     }
 
+    flush();
     return chunks;
-  }
-
-  private getOverlapContent(content: string, targetTokens: number): string {
-    const words = content.split(/\s+/);
-    const overlapWords = Math.min(words.length, Math.ceil(targetTokens * 0.75));
-    return words.slice(-overlapWords).join(" ");
   }
 
   private createChunk(
@@ -202,7 +241,8 @@ export class ChunkingService {
         userId,
         versionId,
         headings: [...new Set(headings)], // Deduplicate
-        tables,
+        tables: [...tables],
+        pageNumbers: [...pageNumbers],
       },
     };
   }
@@ -211,13 +251,26 @@ export class ChunkingService {
     content: string,
     pageNumbers: number[],
     headings: string[],
-    tables: any[]
+    tables: any[],
+    keepOverlap = true
   ): string {
-    // Keep overlap for next chunk
+    if (!keepOverlap) {
+      pageNumbers.length = 0;
+      headings.length = 0;
+      tables.length = 0;
+      return "";
+    }
+
+    // Keep overlap for next chunk — whole trailing lines so the seed
+    // never starts mid-sentence or mid-list-item.
     const overlapTokens = Math.floor(
       (this.MIN_OVERLAP_TOKENS + this.MAX_OVERLAP_TOKENS) / 2
     );
-    const overlapContent = this.getOverlapContent(content, overlapTokens);
+    const lines = content
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const overlapContent = this.tailUnits(lines, overlapTokens).join("\n");
 
     pageNumbers.length = 0;
     headings.length = 0;

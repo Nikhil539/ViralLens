@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { fetchDocuments, uploadDocument, deleteDocument, type Document } from '@/lib/api-client';
+import { fetchDocuments, uploadDocument, deleteDocument, replaceDocument, type Document } from '@/lib/api-client';
 
 export function useDocuments() {
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -31,8 +31,24 @@ export function useDocuments() {
       const response = await uploadDocument(file);
       await loadDocuments();
       return response;
-    } catch (err) {
+    } catch (err: any) {
+      // Re-throw duplicate errors for UI handling
+      if (err.code === 'DUPLICATE_DOCUMENT') {
+        throw err;
+      }
       setError('Failed to upload document');
+      console.error(err);
+      throw err;
+    }
+  };
+
+  const handleReplace = async (file: File, documentId: string) => {
+    try {
+      const response = await replaceDocument(file, documentId);
+      await loadDocuments();
+      return response;
+    } catch (err) {
+      setError('Failed to replace document');
       console.error(err);
       throw err;
     }
@@ -40,8 +56,9 @@ export function useDocuments() {
 
   const handleDelete = async (documentId: string) => {
     try {
-      await deleteDocument(documentId);
+      const response = await deleteDocument(documentId);
       setDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
+      return response.data.details;
     } catch (err) {
       setError('Failed to delete document');
       console.error(err);
@@ -54,6 +71,7 @@ export function useDocuments() {
     loading,
     error,
     uploadDocument: handleUpload,
+    replaceDocument: handleReplace,
     deleteDocument: handleDelete,
     refreshDocuments: loadDocuments,
   };

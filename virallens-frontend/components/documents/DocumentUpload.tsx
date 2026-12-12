@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 
 interface DocumentUploadProps {
   onUpload: (file: File) => Promise<any>;
+  onReplace?: (file: File, documentId: string) => Promise<any>;
 }
 
 interface UploadedFile {
@@ -13,12 +14,20 @@ interface UploadedFile {
   name: string;
 }
 
-export function DocumentUpload({ onUpload }: DocumentUploadProps) {
+interface ExistingDocument {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export function DocumentUpload({ onUpload, onReplace }: DocumentUploadProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<UploadedFile | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [existingDocument, setExistingDocument] = useState<ExistingDocument | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -34,7 +43,7 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    
+
     const files = e.dataTransfer.files;
     if (files.length > 0) {
       processFile(files[0]);
@@ -65,8 +74,13 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
     try {
       await onUpload(uploadedFile.file);
       handleClose();
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Upload failed');
+    } catch (err: any) {
+      if (err.code === 'DUPLICATE_DOCUMENT' && err.data) {
+        setExistingDocument(err.data);
+        setShowDuplicateModal(true);
+      } else {
+        setUploadError(err instanceof Error ? err.message : 'Upload failed');
+      }
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -75,10 +89,37 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
     }
   };
 
+  const handleReplace = async () => {
+    if (!uploadedFile || !existingDocument || !onReplace) return;
+
+    setIsUploading(true);
+    setShowDuplicateModal(false);
+    try {
+      await onReplace(uploadedFile.file, existingDocument.id);
+      handleClose();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Replace failed');
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleRename = () => {
+    setShowDuplicateModal(false);
+    // For now, let the user cancel and rename the file locally
+    // In a more advanced version, we could allow inline renaming
+    setUploadError('Please rename your file locally and try again, or choose Replace to overwrite the existing document.');
+  };
+
   const handleClose = () => {
     setIsOpen(false);
     setUploadedFile(null);
     setUploadError(null);
+    setShowDuplicateModal(false);
+    setExistingDocument(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -196,6 +237,63 @@ export function DocumentUpload({ onUpload }: DocumentUploadProps) {
                 </>
               ) : (
                 'Upload'
+              )}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Duplicate Document Modal */}
+      <Dialog
+        isOpen={showDuplicateModal}
+        onClose={() => setShowDuplicateModal(false)}
+        title="Document already exists"
+      >
+        <div className="space-y-6">
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <p className="text-sm text-yellow-800">
+              A document with the name <strong>{uploadedFile?.name}</strong> already exists in your library.
+            </p>
+          </div>
+
+          <div className="text-sm text-gray-600">
+            <p className="mb-4">What would you like to do?</p>
+            <ul className="space-y-2">
+              <li className="flex items-start">
+                <svg className="h-5 w-5 text-gray-400 mr-2 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span><strong>Replace:</strong> Delete the existing document and upload this new version. All previous versions and chunks will be removed.</span>
+              </li>
+              <li className="flex items-start">
+                <svg className="h-5 w-5 text-gray-400 mr-2 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                <span><strong>Rename:</strong> Cancel this upload and rename your file locally before trying again.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+            <Button
+              variant="secondary"
+              onClick={handleRename}
+              disabled={isUploading}
+            >
+              Cancel (Rename)
+            </Button>
+            <Button
+              onClick={handleReplace}
+              disabled={!onReplace || isUploading}
+              className="bg-orange-600 hover:bg-orange-700"
+            >
+              {isUploading ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  Replacing...
+                </>
+              ) : (
+                'Replace'
               )}
             </Button>
           </div>

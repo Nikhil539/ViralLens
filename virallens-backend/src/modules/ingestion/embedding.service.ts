@@ -11,25 +11,42 @@ export interface EmbeddingResult {
 
 export class EmbeddingService {
   private genAI: GoogleGenerativeAI;
-  private embeddingModel: any;
   private readonly EMBEDDING_DIMENSION = 3072; // gemini-embedding-001 uses 3072 dimensions
   private readonly MAX_RETRIES = 3;
   private readonly RETRY_DELAY = 1000; // ms
 
   constructor() {
     this.genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-    // Use text-embedding-004 model for embeddings
-    this.embeddingModel = this.genAI.getGenerativeModel({ model: "gemini-embedding-001" });
   }
 
   /**
-   * Generate embedding for a single text
+   * Generate embedding for a single text using the embeddings API
    */
   async generateEmbedding(text: string): Promise<number[]> {
     logger.debug('Embedding', `Generating embedding for text`, { textLength: text.length });
     return this.withRetry(async () => {
-      const result = await this.embeddingModel.embedContent(text);
-      const embedding = result.embedding.values;
+      // Use the correct endpoint for embeddings with gemini-embedding-001
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${env.GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: {
+              parts: [{ text }]
+            }
+          })
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.json();
+        logger.error('Embedding', `API error`, { error });
+        throw new AppError(500, "EMBEDDING_ERROR", `Embedding API error: ${error.error?.message || response.statusText}`);
+      }
+
+      const data = await response.json();
+      const embedding = data.embedding.values;
 
       if (!embedding || embedding.length !== this.EMBEDDING_DIMENSION) {
         logger.error('Embedding', `Invalid embedding dimension`, { expected: this.EMBEDDING_DIMENSION, actual: embedding?.length });

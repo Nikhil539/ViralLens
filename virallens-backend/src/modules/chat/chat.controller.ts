@@ -8,6 +8,43 @@ import { logger } from "../../lib/logger.js";
 const retrievalService = new RetrievalService();
 const llmService = new LLMService();
 
+/**
+ * Detect queries that ask for an exhaustive list/enumERATION of items.
+ * These bypass similarity ranking and receive full document context.
+ */
+function isEnumerationQuery(query: string): boolean {
+  return (
+    /\b(list|lists|listed|listing|enumerate|itemize|outline)\b/i.test(query) ||
+    (/\b(all|every|each)\b[\s\S]*\b(problem|problems|statement|statements|requirement|requirements|item|items|task|tasks|issue|issues|risk|risks|action|actions|point|points|section|sections|heading|headings|chapter|chapters|step|steps|feature|features|topic|topics|question|questions|benefit|benefits|limitation|limitations|deliverable|deliverables)s?\b/i.test(query)) ||
+    /\bwhat (are|were) (all )?the\b/i.test(query) ||
+    /\bname all\b/i.test(query)
+  );
+}
+
+async function getSearchedDocuments(
+  userId: string,
+  documentIds?: string[]
+): Promise<Array<{ id: string; name: string; versionNumber: number }>> {
+  const docs = documentIds && documentIds.length > 0
+    ? await prisma.document.findMany({
+        where: { id: { in: documentIds }, userId },
+        select: { id: true, name: true },
+      })
+    : await prisma.document.findMany({
+        where: { userId },
+        select: { id: true, name: true },
+      });
+
+  return Promise.all(
+    docs.map(async (doc: { id: string; name: string }) => {
+      const versionCount = await prisma.documentVersion.count({
+        where: { documentId: doc.id },
+      });
+      return { id: doc.id, name: doc.name, versionNumber: versionCount };
+    })
+  );
+}
+
 export interface ChatRequest {
   query: string;
   documentIds?: string[];
@@ -29,10 +66,17 @@ export interface ChatResponse {
       order: number;
       metadata: any;
     }>;
+    searchedDocuments?: Array<{
+      id: string;
+      name: string;
+      versionNumber: number;
+    }>;
+    hasSources: boolean;
   };
 }
 
 export async function searchChunks(req: AuthRequest, res: Response): Promise<void> {
+  const requestStartTime = Date.now();
   logger.info('ChatController', `Search request`, { userId: req.userId });
 
   if (!req.userId) {
@@ -48,44 +92,62 @@ export async function searchChunks(req: AuthRequest, res: Response): Promise<voi
 
   logger.info('ChatController', `Processing search`, { query, documentIds, searchAcrossDocuments, topK });
 
-  let chunks;
+  const exhaustiveList = isEnumerationQuery(query);
+  logger.info('ChatController', `Query classification`, { exhaustiveList });
 
-  if (searchAcrossDocuments) {
-    // Search across all user's documents
+  const retrievalStartTime = Date.now();
+  let chunks;
+  if (exhaustiveList) {
+    // Enumeration queries need full document context, not top-K similarity hits
+    chunks = await retrievalService.getContextChunks(
+      req.userId!,
+      documentIds && documentIds.length > 0 ? documentIds : null
+    );
+  } else if (searchAcrossDocuments || !documentIds || documentIds.length === 0) {
     chunks = await retrievalService.searchAcrossDocuments(query, req.userId!, topK);
-  } else if (documentIds && documentIds.length > 0) {
-    // Search within specific documents
+  } else {
     const results = await Promise.all(
       documentIds.map(docId =>
         retrievalService.search(query, req.userId!, docId, topK)
       )
     );
-    // Flatten and sort by similarity
     chunks = results.flat().sort((a, b) => b.similarity - a.similarity).slice(0, topK);
-  } else {
-    // Default: search across all documents
-    chunks = await retrievalService.searchAcrossDocuments(query, req.userId!, topK);
   }
+  const retrievalTime = Date.now() - retrievalStartTime;
 
-  logger.info('ChatController', `Search completed`, { resultCount: chunks.length });
+  const searchedDocs = await getSearchedDocuments(req.userId!, documentIds);
 
-  // Generate answer using LLM
+  logger.info('ChatController', `Retrieval completed`, {
+    resultCount: chunks.length,
+    exhaustiveList,
+    retrievalTimeMs: retrievalTime,
+  });
+
   const answer = await llmService.generateAnswer({
     query,
+    exhaustiveList,
     chunks: chunks.map(chunk => ({
       content: chunk.content,
       documentName: chunk.documentName,
       pageNumber: chunk.pageNumber,
+      pageNumbers: chunk.metadata?.pageNumbers,
+      headings: chunk.metadata?.headings,
     })),
   });
 
-  logger.info('ChatController', `Answer generated`, { answerLength: answer.length });
+  const totalTime = Date.now() - requestStartTime;
+  logger.info('ChatController', `Request completed`, {
+    answerLength: answer.length,
+    totalTimeMs: totalTime,
+  });
 
   res.json({
     data: {
       query,
       answer,
       sources: chunks,
+      searchedDocuments: searchedDocs,
+      hasSources: chunks.length > 0,
     },
   });
 }
@@ -110,15 +172,22 @@ export async function getDocuments(req: AuthRequest, res: Response): Promise<voi
     orderBy: { createdAt: "desc" },
   });
 
-  // Add version number based on count of versions for each document
   const documentsWithVersions = await Promise.all(
     documents.map(async (doc: { id: string; name: string; status: string; totalPages: number | null; totalChunks: number; activeVersionId: string | null; createdAt: Date; updatedAt: Date }) => {
       const versionCount = await prisma.documentVersion.count({
         where: { documentId: doc.id },
       });
+      const activeVersion = doc.activeVersionId
+        ? await prisma.documentVersion.findUnique({
+            where: { id: doc.activeVersionId },
+            select: { versionNumber: true },
+          })
+        : null;
+
       return {
         ...doc,
         versionNumber: versionCount,
+        activeVersionNumber: activeVersion?.versionNumber || null,
       };
     })
   );

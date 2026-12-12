@@ -37,6 +37,7 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSourcePanelCollapsed, setIsSourcePanelCollapsed] = useState(true);
 
   // Fetch documents on mount
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function ChatPage() {
         query: content,
         documentIds: checkedDocs.map(d => d.id),
         searchAcrossDocuments: checkedDocs.length === 0,
-        topK: 5,
+        topK: 10,
       });
 
       const answer = response.data.answer;
@@ -124,6 +125,7 @@ export default function ChatPage() {
 
   const handleSourceClick = (source: Source) => {
     setSelectedSource(source);
+    setIsSourcePanelCollapsed(false); // Auto-expand when source is selected
   };
 
   const checkedCount = documents.filter(d => d.checked).length;
@@ -132,7 +134,24 @@ export default function ChatPage() {
     <div className="h-screen flex flex-col bg-white">
       <Header />
       {/* Chat Panels */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* Sidebar Toggle Button - Top Right */}
+        <button
+          onClick={() => setIsSourcePanelCollapsed(!isSourcePanelCollapsed)}
+          className="absolute top-4 right-4 z-20 bg-green-600 hover:bg-green-700 text-white rounded-lg p-2 shadow-md transition-colors"
+          title={isSourcePanelCollapsed ? "Show source details" : "Hide source details"}
+        >
+          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            {isSourcePanelCollapsed ? (
+              // Panel left open icon
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18v14H3V5zm9 0v14" />
+            ) : (
+              // Panel left closed icon
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18v14H3V5zm4 0v14" />
+            )}
+          </svg>
+        </button>
+
         {/* Left Panel - Documents */}
         <DocumentsPanel
           documents={documents}
@@ -150,7 +169,11 @@ export default function ChatPage() {
         />
 
         {/* Right Panel - Source */}
-        <SourcePanel source={selectedSource} />
+        {!isSourcePanelCollapsed && (
+          <div className="relative bg-white border-l border-gray-200 w-96 transition-all duration-300">
+            <SourcePanel source={selectedSource} />
+          </div>
+        )}
       </div>
     </div>
   );

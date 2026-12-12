@@ -1,13 +1,15 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 interface DialogProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  maxWidth?: string;
 }
 
-export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
+export function Dialog({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' }: DialogProps) {
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -21,16 +23,16 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+  const dialogContent = (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 transition-opacity"
         onClick={onClose}
       />
-      
+
       {/* Dialog Content */}
-      <div className="relative bg-white rounded-lg shadow-xl max-w-6xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+      <div className={`relative bg-white rounded-lg shadow-xl ${maxWidth} w-full mx-4 max-h-[90vh] overflow-y-auto`}>
         {/* Header */}
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
@@ -45,7 +47,7 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
             </button>
           </div>
         )}
-        
+
         {/* Body */}
         <div className={title ? "px-6 py-4" : ""}>
           {children}
@@ -53,4 +55,11 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
       </div>
     </div>
   );
+
+  // Use portal to render at document body level to avoid parent container constraints
+  if (typeof document !== 'undefined') {
+    return createPortal(dialogContent, document.body);
+  }
+
+  return dialogContent;
 }

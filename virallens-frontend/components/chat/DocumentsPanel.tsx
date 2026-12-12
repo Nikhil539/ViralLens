@@ -12,9 +12,10 @@ interface DocumentsPanelProps {
   documents: Document[];
   onToggleDocument: (id: string) => void;
   checkedCount: number;
+  onUpload?: (file: File) => Promise<void>;
 }
 
-export function DocumentsPanel({ documents, onToggleDocument, checkedCount }: DocumentsPanelProps) {
+export function DocumentsPanel({ documents, onToggleDocument, checkedCount, onUpload }: DocumentsPanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredDocuments = documents.filter(doc =>
@@ -26,7 +27,7 @@ export function DocumentsPanel({ documents, onToggleDocument, checkedCount }: Do
       {/* Header */}
       <div className="p-4 border-b border-gray-200">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Documents</h2>
-        <DocumentUpload onUpload={async () => {}} />
+        <DocumentUpload onUpload={onUpload || (async () => {})} />
       </div>
 
       {/* Search */}

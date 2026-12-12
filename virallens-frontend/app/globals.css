@@ -26,3 +26,11 @@ body {
     text-wrap: balance;
   }
 }
+
+/* Citation styling for LLM responses */
+.prose .citation {
+  @apply text-xs text-blue-600 ml-1 font-medium;
+  background-color: #dbeafe;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+}

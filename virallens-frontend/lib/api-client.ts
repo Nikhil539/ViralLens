@@ -37,7 +37,12 @@ async function apiFetch(url: string, options: RequestInit = {}): Promise<Respons
     const error = await response.json().catch(() => ({ message: 'Request failed', code: 'UNKNOWN_ERROR' }));
     const errorMessage = error.error?.message || error.message || `HTTP error! status: ${response.status}`;
     const errorCode = error.error?.code || error.code || 'UNKNOWN_ERROR';
-    throw new Error(`${errorCode}: ${errorMessage}`);
+
+    // Include the full error object for special handling
+    const errorObj = new Error(`${errorCode}: ${errorMessage}`);
+    (errorObj as any).code = errorCode;
+    (errorObj as any).data = error.error?.existingDocument || error.existingDocument;
+    throw errorObj;
   }
 
   return response;
@@ -49,6 +54,9 @@ export interface Document {
   status: 'processing' | 'completed' | 'failed';
   totalPages: number | null;
   totalChunks: number;
+  activeVersionId: string | null;
+  versionNumber: number;
+  activeVersionNumber: number | null;
   createdAt: string;
   updatedAt: string;
   embeddingStats?: {
@@ -75,6 +83,11 @@ export interface DeleteResponse {
   data: {
     success: boolean;
     message: string;
+    details?: {
+      documentName: string;
+      versionsDeleted: number;
+      chunksDeleted: number;
+    };
   };
 }
 
@@ -98,6 +111,20 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
   formData.append('file', file);
 
   const response = await apiFetch('/api/documents/upload', {
+    method: 'POST',
+    body: formData,
+  });
+
+  return response.json();
+}
+
+// Replace a document (delete old, upload new)
+export async function replaceDocument(file: File, documentId: string): Promise<UploadResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('documentId', documentId);
+
+  const response = await apiFetch('/api/documents/replace', {
     method: 'POST',
     body: formData,
   });
@@ -136,8 +163,14 @@ export interface RetrievedChunk {
 export interface ChatResponse {
   data: {
     query: string;
-    answer: string;
+    answer: string; // Now JSON string
     sources: RetrievedChunk[];
+    searchedDocuments?: Array<{
+      id: string;
+      name: string;
+      versionNumber: number;
+    }>;
+    hasSources: boolean;
   };
 }
 

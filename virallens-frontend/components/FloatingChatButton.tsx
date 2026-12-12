@@ -5,7 +5,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { DocumentsPanel } from '@/components/chat/DocumentsPanel';
 import { SourcePanel } from '@/components/chat/SourcePanel';
-import { getChatDocuments, searchChunks, type RetrievedChunk, type ChatDocument } from '@/lib/api-client';
+import { getChatDocuments, searchChunks, uploadDocument, type RetrievedChunk, type ChatDocument } from '@/lib/api-client';
 
 interface Document {
   id: string;
@@ -19,6 +19,12 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   sources?: Source[];
+  hasSources?: boolean;
+  searchedDocuments?: Array<{
+    id: string;
+    name: string;
+    versionNumber: number;
+  }>;
 }
 
 interface Source {
@@ -37,6 +43,7 @@ export function FloatingChatButton() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSourcePanelCollapsed, setIsSourcePanelCollapsed] = useState(true);
 
   // Fetch documents when dialog opens
   const handleOpen = async () => {
@@ -51,6 +58,32 @@ export function FloatingChatButton() {
       setIsOpen(true);
     } catch (error) {
       console.error('Failed to fetch documents:', error);
+    }
+  };
+
+  // Refresh documents list
+  const refreshDocuments = async () => {
+    try {
+      const docs = await getChatDocuments();
+      setDocuments(docs.map(doc => ({
+        id: doc.id,
+        name: doc.name,
+        version: `v${doc.versionNumber}`,
+        checked: true,
+      })));
+    } catch (error) {
+      console.error('Failed to refresh documents:', error);
+    }
+  };
+
+  // Handle document upload
+  const handleUpload = async (file: File) => {
+    try {
+      await uploadDocument(file);
+      await refreshDocuments();
+    } catch (error) {
+      console.error('Failed to upload document:', error);
+      throw error;
     }
   };
 
@@ -86,6 +119,8 @@ export function FloatingChatButton() {
 
       const answer = response.data.answer;
       const chunks = response.data.sources;
+      const hasSources = response.data.hasSources;
+      const searchedDocs = response.data.searchedDocuments || [];
 
       // Deduplicate sources by document and page
       const uniqueSources = new Map<string, Source>();
@@ -111,6 +146,8 @@ export function FloatingChatButton() {
         role: 'assistant',
         content: answer,
         sources,
+        hasSources,
+        searchedDocuments: searchedDocs,
       }]);
     } catch (error) {
       console.error('Search failed:', error);
@@ -126,6 +163,7 @@ export function FloatingChatButton() {
 
   const handleSourceClick = (source: Source) => {
     setSelectedSource(source);
+    setIsSourcePanelCollapsed(false); // Auto-expand when source is selected
   };
 
   const checkedCount = documents.filter(d => d.checked).length;
@@ -149,6 +187,7 @@ export function FloatingChatButton() {
         isOpen={isOpen}
         onClose={handleClose}
         title=""
+        maxWidth="max-w-6xl"
       >
         <div className="h-[80vh] flex flex-col relative">
           {/* Close button */}
@@ -162,12 +201,30 @@ export function FloatingChatButton() {
             </svg>
           </button>
 
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex overflow-hidden relative">
+            {/* Sidebar Toggle Button - Top Right */}
+            <button
+              onClick={() => setIsSourcePanelCollapsed(!isSourcePanelCollapsed)}
+              className="absolute top-4 right-4 z-20 bg-green-600 hover:bg-green-700 text-white rounded-lg p-2 shadow-md transition-colors"
+              title={isSourcePanelCollapsed ? "Show source details" : "Hide source details"}
+            >
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                {isSourcePanelCollapsed ? (
+                  // Panel left open icon
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18v14H3V5zm9 0v14" />
+                ) : (
+                  // Panel left closed icon
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18v14H3V5zm4 0v14" />
+                )}
+              </svg>
+            </button>
+
             {/* Left Panel - Documents */}
             <DocumentsPanel
               documents={documents}
               onToggleDocument={handleToggleDocument}
               checkedCount={checkedCount}
+              onUpload={handleUpload}
             />
 
             {/* Middle Panel - Chat */}
@@ -180,7 +237,11 @@ export function FloatingChatButton() {
             />
 
             {/* Right Panel - Source */}
-            <SourcePanel source={selectedSource} />
+            {!isSourcePanelCollapsed && (
+              <div className="relative bg-white border-l border-gray-200 w-96 transition-all duration-300">
+                <SourcePanel source={selectedSource} />
+              </div>
+            )}
           </div>
         </div>
       </Dialog>

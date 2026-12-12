@@ -14,6 +14,7 @@ export interface IngestionResult {
     totalWords: number;
     totalTables: number;
     totalHeadings: number;
+    pagesWithoutText?: number;
   };
 }
 

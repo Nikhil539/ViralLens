@@ -6,7 +6,7 @@ import Link from "next/link";
 
 export default function DashboardPage() {
   const router = useRouter();
-
+0
   useEffect(() => {
     // Redirect to documents page as default dashboard view
     router.push("/dashboard/documents");
