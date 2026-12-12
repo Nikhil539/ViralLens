@@ -1,9 +1,6 @@
 import { logger } from "../../lib/logger.js";
 import * as pdfjsLib from "pdfjs-dist";
 
-// Set the worker for Node.js environment
-pdfjsLib.GlobalWorkerOptions.workerSrc = "";
-
 export interface ParsedPage {
   pageNumber: number;
   content: string;
