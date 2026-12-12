@@ -1,5 +1,5 @@
 import { logger } from "../../lib/logger.js";
-import * as pdfjsLib from "pdfjs-dist";
+import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.js";
 
 export interface ParsedPage {
   pageNumber: number;
