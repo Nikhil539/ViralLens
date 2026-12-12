@@ -156,9 +156,25 @@ export async function deleteDocument(req: AuthRequest, res: Response): Promise<v
     throw new AppError(404, "NOT_FOUND", "Document not found");
   }
 
+  logger.info('DocumentController', `Deleting document`, { documentId: id, userId: req.userId });
+
+  // Count chunks before deletion for logging
+  const chunkCount = await prisma.documentChunk.count({
+    where: { documentId: id },
+  });
+
+  const versionCount = await prisma.documentVersion.count({
+    where: { documentId: id },
+  });
+
+  logger.info('DocumentController', `Document stats before deletion`, { chunkCount, versionCount });
+
+  // Delete document (cascade will delete versions and chunks)
   await prisma.document.delete({
     where: { id },
   });
+
+  logger.info('DocumentController', `Document deleted successfully`, { documentId: id, chunksDeleted: chunkCount, versionsDeleted: versionCount });
 
   res.json({ data: { success: true, message: "Document deleted successfully" } });
 }

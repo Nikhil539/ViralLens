@@ -1,10 +1,12 @@
 import type { Request, Response } from "express";
 import { RetrievalService } from "../retrieval/retrieval.service.js";
+import { LLMService } from "./llm.service.js";
 import { prisma } from "../../lib/prisma.js";
 import type { AuthRequest } from "../../middleware/authenticate.js";
 import { logger } from "../../lib/logger.js";
 
 const retrievalService = new RetrievalService();
+const llmService = new LLMService();
 
 export interface ChatRequest {
   query: string;
@@ -16,7 +18,8 @@ export interface ChatRequest {
 export interface ChatResponse {
   data: {
     query: string;
-    chunks: Array<{
+    answer: string;
+    sources: Array<{
       chunkId: string;
       content: string;
       documentId: string;
@@ -66,10 +69,23 @@ export async function searchChunks(req: AuthRequest, res: Response): Promise<voi
 
   logger.info('ChatController', `Search completed`, { resultCount: chunks.length });
 
+  // Generate answer using LLM
+  const answer = await llmService.generateAnswer({
+    query,
+    chunks: chunks.map(chunk => ({
+      content: chunk.content,
+      documentName: chunk.documentName,
+      pageNumber: chunk.pageNumber,
+    })),
+  });
+
+  logger.info('ChatController', `Answer generated`, { answerLength: answer.length });
+
   res.json({
     data: {
       query,
-      chunks,
+      answer,
+      sources: chunks,
     },
   });
 }
@@ -87,11 +103,25 @@ export async function getDocuments(req: AuthRequest, res: Response): Promise<voi
       status: true,
       totalPages: true,
       totalChunks: true,
+      activeVersionId: true,
       createdAt: true,
       updatedAt: true,
     },
     orderBy: { createdAt: "desc" },
   });
 
-  res.json({ data: documents });
+  // Add version number based on count of versions for each document
+  const documentsWithVersions = await Promise.all(
+    documents.map(async (doc: { id: string; name: string; status: string; totalPages: number | null; totalChunks: number; activeVersionId: string | null; createdAt: Date; updatedAt: Date }) => {
+      const versionCount = await prisma.documentVersion.count({
+        where: { documentId: doc.id },
+      });
+      return {
+        ...doc,
+        versionNumber: versionCount,
+      };
+    })
+  );
+
+  res.json({ data: documentsWithVersions });
 }

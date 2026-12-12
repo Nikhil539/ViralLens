@@ -23,6 +23,20 @@ export class IngestionService {
   private chunkingService = new ChunkingService();
   private embeddingService = new EmbeddingService();
 
+  /**
+   * Sanitize text content to remove null bytes and other problematic characters
+   * that PostgreSQL doesn't accept in text fields
+   */
+  private sanitizeText(text: string): string {
+    // Remove null bytes (0x00)
+    let sanitized = text.replace(/\x00/g, '');
+    // Remove other control characters except \n, \r, \t
+    sanitized = sanitized.replace(/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+    // Replace multiple consecutive spaces with single space
+    sanitized = sanitized.replace(/\s+/g, ' ').trim();
+    return sanitized;
+  }
+
   async ingestDocument(
     file: Buffer,
     filename: string,
@@ -92,7 +106,7 @@ export class IngestionService {
           userId,
           versionId: version.id,
           pageNumber: chunk.pageNumber,
-          content: chunk.content,
+          content: this.sanitizeText(chunk.content),
           tokenCount: chunk.tokenCount,
           order: chunk.order,
           metadata: chunk.metadata,
@@ -101,8 +115,8 @@ export class IngestionService {
 
       console.log(`[Ingestion] Created ${chunks.length} chunks for document ${document.id}`);
 
-      // Generate embeddings for all chunks
-      const chunkTexts = chunks.map((chunk) => chunk.content);
+      // Generate embeddings for all chunks (use sanitized content)
+      const chunkTexts = chunks.map((chunk) => this.sanitizeText(chunk.content));
       console.log(`[Ingestion] Generating embeddings for ${chunkTexts.length} chunks...`);
       const embeddings = await this.embeddingService.generateBatchEmbeddings(chunkTexts);
       console.log(`[Ingestion] Generated ${embeddings.length} embeddings`);
@@ -209,7 +223,7 @@ export class IngestionService {
           userId,
           versionId: version.id,
           pageNumber: chunk.pageNumber,
-          content: chunk.content,
+          content: this.sanitizeText(chunk.content),
           tokenCount: chunk.tokenCount,
           order: chunk.order,
           metadata: chunk.metadata,
@@ -218,8 +232,8 @@ export class IngestionService {
 
       console.log(`[Ingestion] Created ${chunks.length} chunks for document version ${version.id}`);
 
-      // Generate embeddings for all chunks
-      const chunkTexts = chunks.map((chunk) => chunk.content);
+      // Generate embeddings for all chunks (use sanitized content)
+      const chunkTexts = chunks.map((chunk) => this.sanitizeText(chunk.content));
       console.log(`[Ingestion] Generating embeddings for ${chunkTexts.length} chunks...`);
       const embeddings = await this.embeddingService.generateBatchEmbeddings(chunkTexts);
       console.log(`[Ingestion] Generated ${embeddings.length} embeddings`);

@@ -8,7 +8,6 @@ const envSchema = z.object({
   FRONTEND_ORIGIN: z.string().url().default("http://localhost:3001"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
-  GEMINI_API_KEY2: z.string().min(1, "GEMINI_API_KEY is required"),
 
 });
 
