@@ -26,9 +26,9 @@ export default function SignupPage() {
     setIsLoading(true);
 
     try {
-      const response = await signup({ email, password });
-      setToken(response.data.token);
-      router.push("/dashboard");
+      await signup({ email, password });
+      // Do NOT set token - require user to log in
+      router.push("/login?signupSuccess=true");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed. Please try again.");
     } finally {

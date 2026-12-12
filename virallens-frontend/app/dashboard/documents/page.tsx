@@ -4,6 +4,7 @@ import { useDocuments } from '@/hooks/useDocuments';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { DocumentUpload } from '@/components/documents/DocumentUpload';
 import { Header } from '@/components/Header';
+import { FloatingChatButton } from '@/components/FloatingChatButton';
 
 export default function DocumentsPage() {
   const { documents, loading, error, uploadDocument, deleteDocument } = useDocuments();
@@ -11,6 +12,7 @@ export default function DocumentsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
+      <FloatingChatButton />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="mb-8 flex items-center justify-between">

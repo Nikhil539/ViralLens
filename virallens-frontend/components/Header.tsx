@@ -29,12 +29,6 @@ export function Header() {
             >
               Documents
             </Link>
-            <Link
-              href="/dashboard/chat"
-              className="text-gray-600 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-            >
-              Chat
-            </Link>
             <button
               onClick={handleLogout}
               className="text-gray-600 hover:text-red-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"

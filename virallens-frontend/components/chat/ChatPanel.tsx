@@ -117,7 +117,7 @@ export function ChatPanel({ messages, onSendMessage, checkedCount, onSourceClick
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={isLoading}
-            className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:bg-gray-100"
+            className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent text-gray-900 placeholder-gray-400 disabled:bg-gray-100 disabled:text-gray-500"
           />
           <Button type="submit" disabled={!input.trim() || isLoading}>
             {isLoading ? 'Searching...' : 'Ask'}
